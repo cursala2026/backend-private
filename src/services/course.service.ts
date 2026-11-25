@@ -288,24 +288,40 @@ export default class CourseService {
     }
 
     // Procesar archivo de imagen si se proporciona uno nuevo
+    // Procesar archivo de imagen si se proporciona uno nuevo
     if (imageFile) {
-      // Subir nueva imagen a Bunny CDN
-      updateData.imageUrl = await courseUploadService.uploadCourseImage(imageFile);
-      updateData.imageOriginalName = imageFile.originalname;
+      try {
+        // Subir nueva imagen a Bunny CDN
+        updateData.imageUrl = await courseUploadService.uploadCourseImage(imageFile);
+        updateData.imageOriginalName = imageFile.originalname;
 
-      // Eliminar imagen anterior
-      if (existingCourse.imageUrl) {
-        await courseUploadService.deleteCourseImage(existingCourse.imageUrl);
+        // Eliminar imagen anterior
+        if (existingCourse.imageUrl) {
+          await courseUploadService.deleteCourseImage(existingCourse.imageUrl);
+        }
+      } catch (err) {
+        logger.error('Error uploading course image to Bunny during update', {
+          courseId: id,
+          error: (err as Error).message,
+        });
       }
     }
 
-    // Generar y subir nuevo PDF automaticamente
-    const programData = await mapCourseToPdfData(existingCourse);
-    const generator = new ProgramGeneratorService();
-    const pdfUrl = await generator.generateAndUploadProgramPDF(programData, existingCourse.programUrl);
-    updateData.programUrl = pdfUrl;
-    updateData.programOriginalName = `${programData.course?.name}.pdf`;
-    updateData.pdfSynced = true;
+  // Generar y subir nuevo PDF automáticamente (sin romper el guardado si Bunny falla)
+    try {
+      const programData = await mapCourseToPdfData({ ...existingCourse, ...updateData });
+      const generator = new ProgramGeneratorService();
+      const pdfUrl = await generator.generateAndUploadProgramPDF(programData, existingCourse.programUrl);
+      updateData.programUrl = pdfUrl;
+      updateData.programOriginalName = `${programData.course?.name}.pdf`;
+      updateData.pdfSynced = true;
+    } catch (err) {
+      logger.error('Error generating program PDF during course update', {
+        courseId: id,
+        error: (err as Error).message,
+      });
+      updateData.pdfSynced = false;
+    }
 
     // Realizar la actualización
     const updated = await this.courseRepository.update(id, updateData, unsetFields);
@@ -374,13 +390,23 @@ export default class CourseService {
       logger.error('Error handling teacher assignment notifications', { error: (err as Error).message });
     }
 
-    const updateData: Partial<ICourse> = {};
-    const programData = await mapCourseToPdfData(existingCourse);
-    const generator = new ProgramGeneratorService();
-    const pdfUrl = await generator.generateAndUploadProgramPDF(programData, existingCourse.programUrl);
-    updateData.programUrl = pdfUrl;
-    updateData.programOriginalName = `${programData.course?.name}.pdf`;
-    updateData.pdfSynced = true;
+  try {
+      const programData = await mapCourseToPdfData(updated);
+      const generator = new ProgramGeneratorService();
+      const pdfUrl = await generator.generateAndUploadProgramPDF(programData, existingCourse.programUrl);
+      await this.courseRepository.update(courseId, {
+        programUrl: pdfUrl,
+        programOriginalName: `${programData.course?.name}.pdf`,
+        pdfSynced: true,
+      }, []);
+    } catch (err) {
+      logger.error('Error generating program PDF after teacher update', {
+        courseId,
+        error: (err as Error).message,
+      });
+      await this.courseRepository.update(courseId, { pdfSynced: false }, []);
+    }
+
     return updated;
   }
 

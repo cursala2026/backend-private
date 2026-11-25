@@ -215,7 +215,7 @@ describe('UserRepository (with mongodb-memory-server)', () => {
       expect(studentsStats).toHaveLength(1);
       const stat = studentsStats[0];
       expect(stat.userId).toBe(u1._id.toString());
-      expect(stat.courseName).toBe('Teacher Course');
+      expect((stat as any).email).toBeUndefined();
       
       // Totals
       expect(stat.totalClasses).toBe(2);

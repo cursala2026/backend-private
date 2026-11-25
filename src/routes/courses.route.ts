@@ -12,8 +12,9 @@ const router = Router();
 
 // 🟢 PÚBLICO: Imágenes de cursos (sin autenticación para permitir carga en navegador)
 router.get('/:imageFileName/image', courseController.getCourseImage);
-// 🟢 PÚBLICO: Cursos para la home (sin autenticación)
+// 🟢 PÚBLICO: Cursos para la home y catálogo público (sin autenticación)
 router.get('/home', courseController.findForHome);
+router.get('/public', courseController.findPublishedCourses);
 
 // 🟡 AUTENTICADO: Listar y ver cursos
 router.get('/published', authorize, courseController.findPublishedCourses); // Cursos publicados para estudiantes

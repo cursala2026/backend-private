@@ -1005,7 +1005,6 @@ class UserRepository {
   async getUsersByAssignedCourses(courseId: string): Promise<
     {
       userId: string;
-      email: string;
       username: string;
       firstName: string;
       lastName: string;
@@ -1032,7 +1031,6 @@ class UserRepository {
       {
         $project: {
           userId: '$_id',
-          email: 1,
           username: 1,
           firstName: 1,
           lastName: 1,
@@ -1062,7 +1060,6 @@ class UserRepository {
   async getStudentsByTeacherCourses(courseIds: Types.ObjectId[]): Promise<
     {
       userId: string;
-      email: string;
       username: string;
       firstName: string;
       lastName: string;
@@ -1245,7 +1242,6 @@ class UserRepository {
       
       return {
         userId: s.userId.toString(),
-        email: s.email,
         username: s.username,
         firstName: s.firstName,
         lastName: s.lastName,
