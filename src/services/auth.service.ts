@@ -83,6 +83,7 @@ class AuthService {
       profilePhotoUrl: userDoc.profilePhotoUrl,
       professionalSignatureUrl: userDoc.professionalSignatureUrl,
       hasCompletedInterestsForm: userDoc.hasCompletedInterestsForm,
+      teacherStatus: userDoc.teacherStatus,
     };
 
     return { token, userInfo };
