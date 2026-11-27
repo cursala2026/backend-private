@@ -5,6 +5,7 @@ import { categoryService, courseService } from '@/services';
 import { ICourse } from '@/models';
 import { ensureString } from '../utils/type-guards';
 import { UserStatus } from '@/models/enums/user.enum';
+import { Course } from '@/models';
 
 // Re-exportar para compatibilidad con rutas
 export { courseUploadFiles as uploadFiles } from '@/services/course-upload.service';
@@ -171,6 +172,16 @@ export default class CourseController {
       const existingCourse = await this.courseService.findOneById(id);
       if (!existingCourse) {
         return res.status(404).json({ message: 'Course not found' });
+      }
+      const userRoles = ((req.user as any)?.roles || [(req.user as any)?.role])
+        .filter(Boolean)
+        .map((r: any) => String(r).toUpperCase());
+      const isAdmin = userRoles.includes('ADMIN');
+
+      if (String(existingCourse.status) === 'PENDING_REVIEW' && !isAdmin) {
+        return res.status(403).json(
+          prepareResponse(403, 'El curso está en revisión y no puede ser editado hasta que un administrador lo evalúe', null)
+        );
       }
 
       const updateData: Partial<ICourse> = {};
@@ -842,6 +853,50 @@ export default class CourseController {
       return res.json(updated);
     } catch (error) {
       return res.status(400).json({ message: (error as Error).message });
+    }
+  };
+  requestReview = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const courseId = ensureString(req.params.courseId);
+      const { notes } = req.body || {};
+
+      const course = await this.courseService.findOneById(courseId);
+      if (!course) {
+        return res.status(404).json(prepareResponse(404, 'Curso no encontrado', null));
+      }
+
+      if (String(course.status) === 'PENDING_REVIEW') {
+        return res.status(400).json(prepareResponse(400, 'El curso ya se encuentra en revisión', null));
+      }
+
+      const missing: string[] = [];
+      if (!course.name?.trim()) missing.push('Nombre del curso');
+      if (!course.description?.trim()) missing.push('Descripción');
+      const hasContent = (course.classes?.length ?? 0) > 0 || (course.modules?.length ?? 0) > 0;
+      if (!hasContent) missing.push('Al menos una clase o módulo');
+
+      if (missing.length > 0) {
+        return res.status(400).json(
+          prepareResponse(400, `Faltan requisitos para solicitar aprobación: ${missing.join(', ')}`, { missing })
+        );
+      }
+
+      const updated = await Course.findByIdAndUpdate(
+        courseId,
+        {
+          $set: {
+            status: 'PENDING_REVIEW',
+            reviewNotes: typeof notes === 'string' ? notes.trim() : '',
+            reviewRequestedAt: new Date(),
+            isPublished: false,
+          },
+        },
+        { new: true }
+      );
+
+      return res.status(200).json(prepareResponse(200, 'Solicitud de aprobación enviada correctamente', updated));
+    } catch (error) {
+      return next(error);
     }
   };
 }

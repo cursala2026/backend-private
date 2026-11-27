@@ -80,6 +80,8 @@ export interface ICourse {
   isPublished?: boolean; // Switch de publicación
   thumbnailUrl?: string;
   modules?: IModule[];
+  reviewNotes?: string;
+  reviewRequestedAt?: Date;
 }
 
 export interface CourseModel extends ICourse {}
@@ -201,6 +203,8 @@ export const CourseSchema: Schema<CourseModel> = new Schema<CourseModel>(
     isPublished: { type: Boolean, default: false }, // Por defecto publicado
     thumbnailUrl: { type: String },
     modules: { type: [ModuleSchema], default: [] },
+    reviewNotes: { type: String, maxlength: 1000 }, // Notas del revisor
+    reviewRequestedAt: { type: Date }, // Fecha de solicitud de revisión
   },
   {
     timestamps: true,
