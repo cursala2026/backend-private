@@ -899,4 +899,56 @@ export default class CourseController {
       return next(error);
     }
   };
+  reviewCourse = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const courseId = ensureString(req.params.courseId);
+      const { action, notes } = req.body || {};
+
+      if (action !== 'APPROVE' && action !== 'REJECT') {
+        return res.status(400).json(
+          prepareResponse(400, 'Acción inválida. Debe ser APPROVE o REJECT', null)
+        );
+      }
+
+      const course = await this.courseService.findOneById(courseId);
+      if (!course) {
+        return res.status(404).json(prepareResponse(404, 'Curso no encontrado', null));
+      }
+
+      if (String(course.status) !== 'PENDING_REVIEW') {
+        return res.status(400).json(
+          prepareResponse(400, 'El curso no se encuentra pendiente de revisión', null)
+        );
+      }
+
+      const isApprove = action === 'APPROVE';
+      const updated = await Course.findByIdAndUpdate(
+        courseId,
+        {
+          $set: {
+            status: isApprove ? UserStatus.ACTIVE : 'REJECTED',
+            isPublished: isApprove,
+            reviewNotes: typeof notes === 'string' ? notes.trim() : '',
+          },
+        },
+        { new: true }
+      );
+
+      try {
+        await this.courseService.rebuildOrderedContentForCourse(courseId.toString());
+      } catch (error) {
+        console.error('Error rebuilding orderedContent after course review', (error as Error).message);
+      }
+
+      return res.status(200).json(
+        prepareResponse(
+          200,
+          isApprove ? 'Curso aprobado y publicado correctamente' : 'Curso rechazado y devuelto al profesor',
+          updated
+        )
+      );
+    } catch (error) {
+      return next(error);
+    }
+  };
 }

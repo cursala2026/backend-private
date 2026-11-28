@@ -76,7 +76,6 @@ router.delete('/:courseId/unenroll/:userId', authorize, requireAdmin, courseCont
 // 🔴 ADMIN: Duplicar curso con todas sus clases y cuestionarios
 router.post('/:courseId/duplicate', authorize, requireAdmin, courseController.duplicateCourse);
 router.post('/course', authorize, requireAdmin, courseUploadFiles.single('imageFile'), courseController.create);
-router.post('/course', authorize, requireAdmin, courseUploadFiles.single('imageFile'), courseController.create);
 router.patch('/:courseId/teachers', authorize, requireAdminOrCourseOwner(courseRepository), courseController.updateTeachers);
 router.post('/:courseId/request-review', authorize, requireAdminOrCourseOwner(courseRepository), courseController.requestReview);
 router.patch('/:courseId', authorize, requireAdminOrCourseOwner(courseRepository), courseUploadFiles.single('imageFile'), courseController.update);
