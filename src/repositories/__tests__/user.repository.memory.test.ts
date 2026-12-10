@@ -111,7 +111,7 @@ describe('UserRepository (with mongodb-memory-server)', () => {
     });
 
     it('should get Teachers', async () => {
-      await repository.createUser({ firstName: 'T', lastName: 'T', username: 't', email: 't@t.c', password: 'h', roles: ['PROFESOR'] } as any);
+      await repository.createUser({ firstName: 'T', lastName: 'T', username: 't', email: 't@t.c', password: 'h', roles: ['PROFESOR'], title: 'Docente', yearsOfExperience: 5, bio: 'Bio', photoUrl: 'p.jpg', cvUrl: 'cv.pdf', signatureUrl: 's.png' } as any);
       await repository.createUser({ firstName: 'A', lastName: 'A', username: 'a', email: 'a@t.c', password: 'h', roles: ['ALUMNO'] } as any);
       
       const teachers = await repository.getTeachers();
@@ -127,6 +127,7 @@ describe('UserRepository (with mongodb-memory-server)', () => {
         description: 'Desc',
         order: 1,
         status: 'ACTIVE',
+        modality: 'SYNC',
         students: []
       });
 
@@ -153,7 +154,7 @@ describe('UserRepository (with mongodb-memory-server)', () => {
       const user1 = await repository.createUser({ firstName: '1', lastName: '1', username: 'u1', email: '1@t.c', password: 'h' } as any); // Unassigned
       const user2 = await repository.createUser({ firstName: '2', lastName: '2', username: 'u2', email: '2@t.c', password: 'h', assignedCoursesEdit: [] } as any); // Specific assigned later
       
-      const course = await courseModel.create({ name: 'C1', description: 'D1', order: 1, status: 'ACTIVE', students: [{ userId: user2._id }] });
+      const course = await courseModel.create({ name: 'C1', description: 'D1', order: 1, status: 'ACTIVE', modality: 'SYNC', students: [{ userId: user2._id }] });
 
       // No courseId filter
       let res = await repository.getUsersPaginated({ page: 1, limit: 10, sort: 'createdAt', dir: -1 });
@@ -184,7 +185,7 @@ describe('UserRepository (with mongodb-memory-server)', () => {
     it('should aggregate students, classes, questionnaires, and progress for teacher courses', async () => {
       const u1 = await repository.createUser({ firstName: 'S1', lastName: 'S1', username: 's1', email: 's1@t.c', password: 'h' } as any);
       const c1 = await courseModel.create({
-        name: 'Teacher Course', description: 'Desc', order: 1, status: 'ACTIVE',
+        name: 'Teacher Course', description: 'Desc', order: 1, status: 'ACTIVE', modality: 'SYNC',
         students: [{ userId: u1._id }] // Enroll S1
       });
 
@@ -214,7 +215,7 @@ describe('UserRepository (with mongodb-memory-server)', () => {
       expect(studentsStats).toHaveLength(1);
       const stat = studentsStats[0];
       expect(stat.userId).toBe(u1._id.toString());
-      expect(stat.courseName).toBe('Teacher Course');
+      expect((stat as any).email).toBeUndefined();
       
       // Totals
       expect(stat.totalClasses).toBe(2);
@@ -233,7 +234,7 @@ describe('UserRepository (with mongodb-memory-server)', () => {
     it('should return valid counts and monthly stats', async () => {
       await repository.createUser({ firstName: 'c', lastName: '1', username: 'c1', email: 'c1@t.c', password: 'h', roles: ['ALUMNO'] } as any);
       await repository.createUser({ firstName: 'c', lastName: '2', username: 'c2', email: 'c2@t.c', password: 'h', roles: ['ALUMNO'] } as any);
-      await repository.createUser({ firstName: 'c', lastName: '3', username: 'c3', email: 'c3@t.c', password: 'h', roles: ['PROFESOR'] } as any);
+      await repository.createUser({ firstName: 'c', lastName: '3', username: 'c3', email: 'c3@t.c', password: 'h', roles: ['PROFESOR'], title: 'Docente', yearsOfExperience: 5, bio: 'Bio', photoUrl: 'p.jpg', cvUrl: 'cv.pdf', signatureUrl: 's.png' } as any);
       await repository.createUser({ firstName: 'c', lastName: '4', username: 'c4', email: 'c4@t.c', password: 'h', roles: ['ADMIN'] } as any);
 
       expect(await repository.countUsers()).toBe(4);

@@ -1,9 +1,18 @@
 import { Router } from 'express';
 import { userController } from '../controllers';
+import TeacherController from '../controllers/teacher.controller';
 import { authorize } from '@/middlewares/auth.middleware';
-import { requireAdmin, requireAdminOrSelf, requireAdminOrVendedor } from '@/middlewares/adminSecurity.middleware';
-
+import { upload } from '../middlewares/upload.middleware';
+import { 
+  requireAdmin, 
+  requireAdminOrSelf, 
+  requireAdminOrVendedor,
+  requireAdminOrCourseOwner 
+} from '@/middlewares/adminSecurity.middleware';
+import { courseRepository } from '@/repositories';
 const router = Router();
+const teacherController = new TeacherController();
+
 
 // 🟠 ALTO: Consultas administrativas de usuarios
 // Esta ruta DEBE estar aquí arriba para evitar el error 404 durante el login
@@ -17,7 +26,7 @@ router.get('/interest-status/:userId', authorize, requireAdminOrSelf, userContro
 router.get('/getAllUsers', authorize, requireAdmin, userController.getAllUsers);
 router.get('/getTeachers', authorize, requireAdmin, userController.getTeachers);
 router.get('/', authorize, requireAdminOrVendedor, userController.getUsersPaginated);
-router.get('/getUsersByAssignedCourses/:courseId', authorize, requireAdmin, userController.getUsersByAssignedCourses);
+router.get('/getUsersByAssignedCourses/:courseId', authorize, requireAdminOrCourseOwner(courseRepository), userController.getUsersByAssignedCourses);
 router.get('/getStudentsByTeacherCourses/:teacherId', authorize, userController.getStudentsByTeacherCourses);
 router.get('/getAllStudentsFromAllCourses', authorize, requireAdmin, userController.getAllStudentsFromAllCourses);
 
@@ -47,6 +56,8 @@ router.post('/removeCourseFromUser', authorize, requireAdmin, userController.rem
 router.post('/assignCourseToUserEdit', authorize, requireAdmin, userController.assignCourseToUserEdit);
 router.post('/removeCourseFromUserEdit', authorize, requireAdmin, userController.removeCourseFromUserEdit);
 router.post('/changueStatus', authorize, requireAdmin, userController.changueStatus);
+router.post('/teacher/apply', authorize, userController.applyTeacher);
+router.post('/teacher/apply/upload', authorize, upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'cv', maxCount: 1 }, { name: 'signature', maxCount: 1 },]), userController.uploadFiles);
 
 // PATCH routes
 router.patch('/updateUser/:userId', authorize, requireAdminOrSelf, userController.updateUser);
@@ -59,5 +70,8 @@ router.patch('/:userId/interests', authorize, requireAdminOrSelf, userController
 // DELETE routes
 router.delete('/deleteUser/:userId', authorize, requireAdmin, userController.deleteUser);
 router.delete('/delete-self', authorize, userController.deleteSelfProfile);
+
+// teacher upload routes
+router.post('/teacher/apply/upload', upload.fields([{ name: 'photo' }, { name: 'cv' }, { name: 'signature' }]), teacherController.uploadDocuments);
 
 export default router;

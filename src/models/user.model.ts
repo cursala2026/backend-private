@@ -1,6 +1,6 @@
 import mongoose, { Schema, model } from 'mongoose';
 import { Types } from '@/models';
-import { UserStatus } from './enums';
+import { UserRoles, UserStatus, TeacherStatus } from './enums';
 
 export interface IAssignedCourseEdit {
   courseId: Types.ObjectId;
@@ -19,7 +19,7 @@ export interface IUser {
   status: UserStatus;
   createdAt: Date;
   updatedAt: Date;
-  roles: string[];
+  roles: UserRoles[];
   resetPasswordToken: string;
   assignedCoursesEdit?: IAssignedCourseEdit[];
   lastConnection?: Date;
@@ -31,9 +31,24 @@ export interface IUser {
   hasCompletedInterestsForm: boolean;
   interests: Types.ObjectId[];
   interestsSuggestions?: string;
+  //Implementación Issue #53
+  teacherStatus: TeacherStatus;
+  title: string;
+  yearsOfExperience: number;
+  bio: string;
+  photoUrl: string;
+  cvUrl: string;
+  signatureUrl: string;
+  agreementAccepted: boolean;
+  agreementTimestamp?: Date;
 }
 
 export interface UserModel extends IUser { }
+
+// Los campos de profesor solo son obligatorios cuando el usuario tiene rol PROFESOR
+const isTeacherRequired = function (this: any): boolean {
+  return Array.isArray(this.roles) && this.roles.includes(UserRoles.PROFESOR);
+};
 
 export const AssignedCoursesEditSchema = new Schema<IAssignedCourseEdit>(
   {
@@ -53,7 +68,7 @@ export const UserSchema: Schema<UserModel> = new Schema<UserModel>(
     birthDate: { type: Date, required: false },
     dni: { type: String, required: false },
     status: { type: String, enum: Object.values(UserStatus) },
-    roles: [{ type: String }],
+    roles: [{ type: String, enum: Object.values(UserRoles) }],
     resetPasswordToken: String,
     assignedCoursesEdit: [AssignedCoursesEditSchema],
     lastConnection: { type: Date, required: false, default: Date.now },
@@ -75,6 +90,17 @@ export const UserSchema: Schema<UserModel> = new Schema<UserModel>(
       type: String, 
       required: false 
     },
+
+    // ISSUE #53
+    teacherStatus: { type: String, enum: Object.values(TeacherStatus), default: TeacherStatus.NOT_REQUESTED },
+    title: { type: String, required: isTeacherRequired },
+    yearsOfExperience: { type: Number, min: 0, required: isTeacherRequired },
+    bio: { type: String, maxlength: 500, required: isTeacherRequired },
+    photoUrl: { type: String, required: isTeacherRequired },
+    cvUrl: { type: String, required: isTeacherRequired },
+    signatureUrl: { type: String, required: isTeacherRequired },
+    agreementAccepted: { type: Boolean, default: false },
+    agreementTimestamp: { type: Date, validate: { validator: function (this: any, value: Date) { if (this.agreementAccepted && !value) {return false; } return true; }, message: 'agreementTimestamp is required if agreementAccepted is true', }, },
   },
   { timestamps: true }
 );

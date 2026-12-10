@@ -1,7 +1,8 @@
 import fs from 'fs';
 import axios from 'axios';
 import path from 'path';
-import { ICourse, Types } from '@/models';
+import mongoose from 'mongoose';
+import { ICourse, IAttachment, Course, Types } from '@/models';
 import { IUser } from '@/models/user.model';
 import { logger } from '@/utils';
 import CourseRepository from '@/repositories/course.repository';
@@ -44,6 +45,35 @@ export default class CourseService {
     } catch (error: any) {
       return false;
     }
+  }
+
+  async addAttachment(courseId: string, lessonId: string, attachment: IAttachment) {
+    const course = await Course.findById(courseId);
+    if (!course) throw new Error('Course not found');
+
+    const lesson = course.modules?.flatMap((m: any) => m.lessons).find((l: any) => l._id?.toString() === lessonId);
+    if (!lesson) throw new Error('Lesson not found');
+
+    lesson.attachments = lesson.attachments || [];
+    lesson.attachments.push(attachment);
+
+    await course.save();
+    return course;
+  }
+
+  async addVideo(courseId: string, lessonId: string, videoData: { title: string; videoUrl: string; durationSeconds: number }) {
+    const course = await Course.findById(courseId);
+    if (!course) throw new Error('Course not found');
+
+    const lesson = course.modules?.flatMap((m: any) => m.lessons).find((l: any) => l._id?.toString() === lessonId);
+    if (!lesson) throw new Error('Lesson not found');
+
+    lesson.title = videoData.title;
+    lesson.videoUrl = videoData.videoUrl;
+    lesson.durationSeconds = videoData.durationSeconds;
+
+    await course.save();
+    return course;
   }
 
   /**
@@ -258,24 +288,40 @@ export default class CourseService {
     }
 
     // Procesar archivo de imagen si se proporciona uno nuevo
+    // Procesar archivo de imagen si se proporciona uno nuevo
     if (imageFile) {
-      // Subir nueva imagen a Bunny CDN
-      updateData.imageUrl = await courseUploadService.uploadCourseImage(imageFile);
-      updateData.imageOriginalName = imageFile.originalname;
+      try {
+        // Subir nueva imagen a Bunny CDN
+        updateData.imageUrl = await courseUploadService.uploadCourseImage(imageFile);
+        updateData.imageOriginalName = imageFile.originalname;
 
-      // Eliminar imagen anterior
-      if (existingCourse.imageUrl) {
-        await courseUploadService.deleteCourseImage(existingCourse.imageUrl);
+        // Eliminar imagen anterior
+        if (existingCourse.imageUrl) {
+          await courseUploadService.deleteCourseImage(existingCourse.imageUrl);
+        }
+      } catch (err) {
+        logger.error('Error uploading course image to Bunny during update', {
+          courseId: id,
+          error: (err as Error).message,
+        });
       }
     }
 
-    // Generar y subir nuevo PDF automaticamente
-    const programData = await mapCourseToPdfData(existingCourse);
-    const generator = new ProgramGeneratorService();
-    const pdfUrl = await generator.generateAndUploadProgramPDF(programData, existingCourse.programUrl);
-    updateData.programUrl = pdfUrl;
-    updateData.programOriginalName = `${programData.course?.name}.pdf`;
-    updateData.pdfSynced = true;
+  // Generar y subir nuevo PDF automáticamente (sin romper el guardado si Bunny falla)
+    try {
+      const programData = await mapCourseToPdfData({ ...existingCourse, ...updateData });
+      const generator = new ProgramGeneratorService();
+      const pdfUrl = await generator.generateAndUploadProgramPDF(programData, existingCourse.programUrl);
+      updateData.programUrl = pdfUrl;
+      updateData.programOriginalName = `${programData.course?.name}.pdf`;
+      updateData.pdfSynced = true;
+    } catch (err) {
+      logger.error('Error generating program PDF during course update', {
+        courseId: id,
+        error: (err as Error).message,
+      });
+      updateData.pdfSynced = false;
+    }
 
     // Realizar la actualización
     const updated = await this.courseRepository.update(id, updateData, unsetFields);
@@ -314,7 +360,9 @@ export default class CourseService {
 
     // Eliminar todo el progreso de este curso
     try {
-      await courseProgressRepository.deleteAllByCourseId(id);
+      if (Types.ObjectId.isValid(id)) {
+        await courseProgressRepository.deleteAllByCourseId(id);
+      }
     } catch (error) {
       console.error('Error al eliminar progreso del curso:', error);
     }
@@ -342,20 +390,32 @@ export default class CourseService {
       logger.error('Error handling teacher assignment notifications', { error: (err as Error).message });
     }
 
-    const updateData: Partial<ICourse> = {};
-    const programData = await mapCourseToPdfData(existingCourse);
-    const generator = new ProgramGeneratorService();
-    const pdfUrl = await generator.generateAndUploadProgramPDF(programData, existingCourse.programUrl);
-    updateData.programUrl = pdfUrl;
-    updateData.programOriginalName = `${programData.course?.name}.pdf`;
-    updateData.pdfSynced = true;
+  try {
+      const programData = await mapCourseToPdfData(updated);
+      const generator = new ProgramGeneratorService();
+      const pdfUrl = await generator.generateAndUploadProgramPDF(programData, existingCourse.programUrl);
+      await this.courseRepository.update(courseId, {
+        programUrl: pdfUrl,
+        programOriginalName: `${programData.course?.name}.pdf`,
+        pdfSynced: true,
+      }, []);
+    } catch (err) {
+      logger.error('Error generating program PDF after teacher update', {
+        courseId,
+        error: (err as Error).message,
+      });
+      await this.courseRepository.update(courseId, { pdfSynced: false }, []);
+    }
+
     return updated;
   }
 
   async delete(id: string): Promise<ICourse | null> {
     // Eliminar todo el progreso de este curso
     try {
-      await courseProgressRepository.deleteAllByCourseId(id);
+      if (Types.ObjectId.isValid(id)) {
+        await courseProgressRepository.deleteAllByCourseId(id);
+      }
     } catch (error) {
       console.error('Error al eliminar progreso del curso:', error);
     }
@@ -735,5 +795,94 @@ export default class CourseService {
         logger.error(`Error procesando teacher removed ${teacherId}: ${(err as Error).message}`);
       }
     }
+  }
+
+  async createModule(courseId: string, data: any) {
+    const course = await Course.findById(courseId);
+    if (!course) throw new Error('Course not found');
+
+    const newModule = { _id: new mongoose.Types.ObjectId(), ...data, lessons: [] };
+    course.modules.push(newModule);
+    await course.save();
+
+    return newModule;
+  }
+
+  async updateModule(courseId: string, moduleId: string, data: any) {
+    const course = await Course.findById(courseId);
+    if (!course) throw new Error('Course not found');
+
+    const module = course.modules.id(moduleId);
+    if (!module) throw new Error('Module not found');
+
+    Object.assign(module, data);
+    await course.save();
+
+    return module;
+  }
+
+  async deleteModule(courseId: string, moduleId: string) {
+    const course = await Course.findById(courseId);
+    if (!course) throw new Error('Course not found');
+
+    course.modules.id(moduleId)?.remove();
+    await course.save();
+  }
+
+  async createLesson(courseId: string, moduleId: string, data: any) {
+    const course = await Course.findById(courseId);
+    if (!course) throw new Error('Course not found');
+
+    const module = course.modules.id(moduleId);
+    if (!module) throw new Error('Module not found');
+
+    const newLesson = { _id: new mongoose.Types.ObjectId(), ...data };
+    module.lessons.push(newLesson);
+    await course.save();
+
+    return newLesson;
+  }
+
+  async updateLesson(courseId: string, moduleId: string, lessonId: string, data: any) {
+    const course = await Course.findById(courseId);
+    if (!course) throw new Error('Course not found');
+
+    const module = course.modules.id(moduleId);
+    if (!module) throw new Error('Module not found');
+
+    const lesson = module.lessons.id(lessonId);
+    if (!lesson) throw new Error('Lesson not found');
+
+    Object.assign(lesson, data);
+    await course.save();
+
+    return lesson;
+  }
+
+  async deleteLesson(courseId: string, moduleId: string, lessonId: string) {
+    const course = await Course.findById(courseId);
+    if (!course) throw new Error('Course not found');
+
+    const module = course.modules.id(moduleId);
+    if (!module) throw new Error('Module not found');
+
+    module.lessons.id(lessonId)?.remove();
+    await course.save();
+  }
+
+  async reorderContent(courseId: string, type: 'MODULES' | 'LESSONS', orderedIds: string[], moduleId?: string) {
+    const course = await Course.findById(courseId);
+    if (!course) throw new Error('Course not found');
+    
+    if (type === 'MODULES') {
+      course.modules.sort((a: any, b: any) => orderedIds.indexOf(a._id.toString()) - orderedIds.indexOf(b._id.toString()));
+    } else if (type === 'LESSONS') {
+      const module = course.modules.id(moduleId);
+      if (!module) throw new Error('Module not found');
+      module.lessons.sort((a: any, b: any) => orderedIds.indexOf(a._id.toString()) - orderedIds.indexOf(b._id.toString()));
+    }
+
+    await course.save();
+    return course;
   }
 }

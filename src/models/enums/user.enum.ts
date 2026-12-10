@@ -1,6 +1,10 @@
 export enum UserStatus {
-  INACTIVE = 'INACTIVE',
   ACTIVE = 'ACTIVE',
+  INACTIVE = 'INACTIVE',
+  DRAFT = 'DRAFT',
+  PENDING_REVIEW = 'PENDING_REVIEW',
+  PUBLISHED = 'PUBLISHED',
+  ARCHIVED = 'ARCHIVED',
 }
 
 export enum UserRoles {
@@ -8,4 +12,11 @@ export enum UserRoles {
   ALUMNO = 'ALUMNO',
   PROFESOR = 'PROFESOR',
   VENDEDOR = 'VENDEDOR',
+}
+
+export enum TeacherStatus {
+  NOT_REQUESTED = 'NOT_REQUESTED',
+  PENDING_APPROVAL = 'PENDING_APPROVAL',
+  ACTIVE = 'ACTIVE',
+  REJECTED = 'REJECTED',
 }
