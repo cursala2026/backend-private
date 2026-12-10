@@ -78,6 +78,7 @@ router.post('/:courseId/duplicate', authorize, requireAdmin, courseController.du
 router.post('/course', authorize, requireAdmin, courseUploadFiles.single('imageFile'), courseController.create);
 router.patch('/:courseId/teachers', authorize, requireAdminOrCourseOwner(courseRepository), courseController.updateTeachers);
 router.post('/:courseId/request-review', authorize, requireAdminOrCourseOwner(courseRepository), courseController.requestReview);
+router.patch('/:courseId/review', authorize, requireAdmin, courseController.reviewCourse);
 router.patch('/:courseId', authorize, requireAdminOrCourseOwner(courseRepository), courseUploadFiles.single('imageFile'), courseController.update);
 router.delete('/:courseId/delete', authorize, requireAdmin, courseController.delete);
 router.patch('/:courseId/status', authorize, requireAdmin, courseController.changeStatus);
