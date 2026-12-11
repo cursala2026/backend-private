@@ -1,11 +1,12 @@
 # Entorno
 .env.b.private
 .env
+
 # Node.js
 node_modules/
 dist/
 
-# base de datos
+# Base de datos
 mongo-backup/
 
 # Logs
@@ -28,3 +29,8 @@ coverage/
 
 # TypeScript
 *.tsbuildinfo
+
+# Archivos subidos en entorno local
+src/static/teacher-uploads/
+src/static/images/*
+src/static/supportMaterials/*
